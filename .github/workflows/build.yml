@@ -1,65 +1,15 @@
-# Build bộ cài Chấp Bút trên GitHub Actions: Windows, Linux, macOS.
-# Chạy tay: tab Actions → "Build bộ cài" → Run workflow. Hoặc tự chạy khi đẩy tag v*.
-# Tuỳ chọn: thêm secret GOOGLE_OAUTH_JSON (nội dung google-oauth.json) để bật đăng nhập Google.
-name: Build bộ cài
-
-on:
-  workflow_dispatch:
-  push:
-    tags:
-      - "v*"
-
-jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            target: win
-          - os: ubuntu-latest
-            target: linux
-          - os: macos-latest
-            target: mac
-    runs-on: ${{ matrix.os }}
-    steps:
-      - name: Lấy mã nguồn
-        uses: actions/checkout@v4
-
-      - name: Cài Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
-      - name: Ghi google-oauth.json (nếu có secret)
-        shell: bash
-        env:
-          GOOGLE_OAUTH_JSON: ${{ secrets.GOOGLE_OAUTH_JSON }}
-        run: |
-          if [ -n "$GOOGLE_OAUTH_JSON" ]; then
-            printf '%s' "$GOOGLE_OAUTH_JSON" > google-oauth.json
-          fi
-
-      - name: Build
-        shell: bash
-        run: node tools/build.js ${{ matrix.target }}
-
-      - name: Tải lên bộ cài
-        uses: actions/upload-artifact@v4
-        with:
-          name: ChapBut-${{ matrix.target }}
-          if-no-files-found: error
-          path: |
-            dist/*.exe
-            dist/*.zip
-            dist/*.dmg
-            dist/*.AppImage
-            dist/*.deb
-            dist/*.tar.gz
-
-      - name: Tải lên nhật ký khi lỗi
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-log-${{ matrix.target }}
-          path: build.log
+#!/bin/sh
+# Build bộ cài Chấp Bút. Chạy được trên Linux, macOS và Windows (Git Bash / MSYS2 / Cygwin / WSL).  #
+#   sh build.sh                 tự chọn theo máy                                                  #
+#   sh build.sh linux|mac|win|web   chọn đích; thêm --skip-install, --debug                       #
+# Khi lỗi: in bước bị lỗi, dòng lỗi chính, cách sửa; nhật ký đầy đủ trong build.log               #
+# Mỗi dòng kết thúc bằng " #" để script vẫn chạy khi tệp bị đổi sang xuống dòng kiểu Windows (CRLF). #
+cd "$(dirname "$0")" || exit 1 #
+if ! command -v node >/dev/null 2>&1; then #
+  echo "✗ BUILD THẤT BẠI ở bước 1: Kiểm tra môi trường" #
+  echo "✗ Chưa cài Node.js (hoặc node chưa có trong PATH)." #
+  echo "  → Cài Node.js 18 trở lên (khuyên dùng 22 LTS): https://nodejs.org" #
+  echo "  → Windows: cài xong mở lại cửa sổ lệnh, hoặc bấm đúp build.bat" #
+  exit 1 #
+fi #
+exec node tools/build.js "$@" #
