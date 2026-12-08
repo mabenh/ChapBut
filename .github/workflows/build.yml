@@ -1,36 +1,45 @@
-# This is a basic workflow to help you get started with Actions
+#!/usr/bin/env bash
+# Build bộ cài Chấp Bút trên Linux / macOS.
+#   ./build.sh            -> tự nhận hệ điều hành (Linux: AppImage + deb + tar.gz; macOS: dmg + zip)
+#   ./build.sh linux|mac|web
+set -euo pipefail
+cd "$(dirname "$0")"
 
-name: CI
+target="${1:-auto}"
+if [ "$target" = "auto" ]; then
+  case "$(uname -s)" in
+    Linux)  target=linux ;;
+    Darwin) target=mac ;;
+    *) echo "Hệ điều hành chưa hỗ trợ: $(uname -s). Trên Windows hãy chạy build.bat"; exit 1 ;;
+  esac
+fi
 
-# Controls when the workflow will run
-on:
-  # Triggers the workflow on push or pull request events but only for the "main" branch
-  push:
-    branches: [ "main" ]
-  pull_request:
-    branches: [ "main" ]
+command -v node >/dev/null 2>&1 || { echo "Chưa có Node.js. Cài Node 18 trở lên: https://nodejs.org"; exit 1; }
+node -e "process.exit(+process.versions.node.split('.')[0] < 18 ? 1 : 0)" \
+  || { echo "Cần Node 18 trở lên (đang có $(node -v))."; exit 1; }
 
-  # Allows you to run this workflow manually from the Actions tab
-  workflow_dispatch:
+if [ ! -f google-oauth.json ]; then
+  echo "Lưu ý: không thấy google-oauth.json - bản build vẫn chạy nhưng đăng nhập Google trên máy tính sẽ không dùng được."
+fi
 
-# A workflow run is made up of one or more jobs that can run sequentially or in parallel
-jobs:
-  # This workflow contains a single job called "build"
-  build:
-    # The type of runner that the job will run on
-    runs-on: ubuntu-latest
+echo "== Cài thư viện (npm install) =="
+npm install --no-audit --no-fund
 
-    # Steps represent a sequence of tasks that will be executed as part of the job
-    steps:
-      # Checks-out your repository under $GITHUB_WORKSPACE, so your job can access it
-      - uses: actions/checkout@v4
+case "$target" in
+  linux)
+    echo "== Build Linux =="
+    npm run dist:linux ;;
+  mac)
+    [ "$(uname -s)" = "Darwin" ] || { echo "Bộ cài macOS (dmg) chỉ build được trên máy Mac."; exit 1; }
+    echo "== Build macOS (Intel + Apple Silicon) =="
+    # Không có chứng chỉ Apple thì bỏ qua ký số, tránh lỗi tìm chứng chỉ.
+    if [ -z "${CSC_LINK:-}" ] && [ -z "${CSC_NAME:-}" ]; then export CSC_IDENTITY_AUTO_DISCOVERY=false; fi
+    npm run dist:mac ;;
+  web)
+    echo "== Build bản web =="
+    npm run web ;;
+  *) echo "Không hiểu đích build: $target (dùng linux | mac | web)"; exit 1 ;;
+esac
 
-      # Runs a single command using the runners shell
-      - name: Run a one-line script
-        run: echo Hello, world!
-
-      # Runs a set of commands using the runners shell
-      - name: Run a multi-line script
-        run: |
-          echo Add other actions to build,
-          echo test, and deploy your project.
+echo
+echo "Xong. Kết quả nằm trong thư mục: $(pwd)/$([ "$target" = web ] && echo dist-web || echo dist)"
